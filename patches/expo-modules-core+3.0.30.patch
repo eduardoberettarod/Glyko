@@ -1,0 +1,27 @@
+diff --git a/node_modules/expo-modules-core/android/CMakeLists.txt b/node_modules/expo-modules-core/android/CMakeLists.txt
+--- a/node_modules/expo-modules-core/android/CMakeLists.txt
++++ b/node_modules/expo-modules-core/android/CMakeLists.txt
+@@ -131,5 +131,6 @@ target_link_libraries(
+   CommonSettings
+   ${LOG_LIB}
++  c++_shared
+   fbjni::fbjni
+   ReactAndroid::jsi
+   android
+diff --git a/node_modules/expo-modules-core/android/build.gradle b/node_modules/expo-modules-core/android/build.gradle
+--- a/node_modules/expo-modules-core/android/build.gradle
++++ b/node_modules/expo-modules-core/android/build.gradle
+@@ -90,5 +90,6 @@ android {
+         abiFilters(*reactNativeArchitectures())
+         arguments "-DANDROID_STL=c++_shared",
++          "-DCMAKE_ANDROID_STL_TYPE=c++_shared",
+           "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+           "-DREACT_NATIVE_DIR=${expoModuleExtension.reactNativeDir}",
+           "-DREACT_NATIVE_TARGET_VERSION=${expoModuleExtension.reactNativeVersion.minor}",
+@@ -103,5 +103,6 @@ android {
+   externalNativeBuild {
+     cmake {
++      version "3.31.1"
+       path "CMakeLists.txt"
+     }
+   }

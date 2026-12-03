@@ -38,14 +38,7 @@
           "color": "#ffffff"
         }
       ],
-      [
-        "expo-build-properties",
-        {
-          "android": {
-            "ndkVersion": "26.1.10909125"
-          }
-        }
-      ]
+      "./plugins/withAndroidNdkPath"
     ]
   }
 }

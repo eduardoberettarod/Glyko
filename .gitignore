@@ -34,6 +34,8 @@ yarn-error.*
 .env*.local
 .env
 .env*
+# modelos sem valores reais devem ir para o repositório
+!.env.example
 # typescript
 *.tsbuildinfo
 

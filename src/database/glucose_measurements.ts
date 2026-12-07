@@ -1,31 +1,10 @@
-import { turso } from '@/database/turso';
-import { classificarGlicemia } from '@/utils/glucose';
-
-const NOME_DA_TABELA = 'glucose_measurements';
-
-/**
- * Formato "cru" que a tabela do Turso devolve.
- *
- * Os nomes seguem exatamente os nomes das colunas
- * existentes no banco de dados.
- */
-interface LinhaDaTabelaGlucose {
-  id: number;
-  user_id: number;
-  glucose_level: number;
-  classification: string;
-  measurement_context: string;
-  measured_at: string;
-  mood_id: number | null;
-  notes: string | null;
-}
+import { requisicao } from '@/services/api';
 
 /**
  * Dados necessários para criar uma nova medição.
  *
  * A classificação não é recebida da tela.
- * Ela é calculada automaticamente através
- * da função classificarGlicemia().
+ * Ela é calculada automaticamente pelo servidor.
  */
 export interface DadosDaMedicao {
   user_id: number;
@@ -50,31 +29,23 @@ export interface Medicao {
   notes: string | null;
 }
 
-/**
- * Converte uma linha do banco para o formato
- * utilizado pelo aplicativo.
- */
-function converterLinhaParaMedicao(
-  linha: LinhaDaTabelaGlucose
-): Medicao {
-  return {
-    id: linha.id,
-    user_id: linha.user_id,
-    glucose_level: linha.glucose_level,
-    classification: linha.classification,
-    measurement_context: linha.measurement_context,
-    measured_at: linha.measured_at,
-    mood_id: linha.mood_id,
-    notes: linha.notes,
-  };
+// Quantidade máxima de ids aceita pela API em uma única exclusão em lote.
+const TAMANHO_DO_LOTE = 100;
+
+interface RespostaDeMedicao {
+  medicao: Medicao;
+}
+
+interface RespostaDeMedicoes {
+  medicoes: Medicao[];
 }
 
 /**
  * 1) CRIAR MEDIÇÃO
  *
- * Salva uma nova medição de glicemia no banco.
+ * Salva uma nova medição de glicemia através da API.
  *
- * A classificação é definida automaticamente
+ * A classificação é definida automaticamente pelo servidor
  * de acordo com o valor da glicemia.
  *
  * USADA EM:
@@ -83,40 +54,15 @@ function converterLinhaParaMedicao(
 export async function criarMedicao(
   dados: DadosDaMedicao
 ): Promise<Medicao> {
-  const classification = classificarGlicemia(
-    dados.glucose_level
-  );
+  const { user_id, ...corpo } = dados;
 
-  const resultado = await turso.execute({
-    sql: `
-      INSERT INTO ${NOME_DA_TABELA}
-      (
-        user_id,
-        glucose_level,
-        classification,
-        measurement_context,
-        measured_at,
-        mood_id,
-        notes
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-      RETURNING *
-    `,
-    args: [
-      dados.user_id,
-      dados.glucose_level,
-      classification,
-      dados.measurement_context,
-      dados.measured_at,
-      dados.mood_id ?? null,
-      dados.notes ?? null,
-    ],
+  const resposta = await requisicao<RespostaDeMedicao>('/medicoes', {
+    metodo: 'POST',
+    corpo,
+    userId: user_id,
   });
 
-  const linha =
-    resultado.rows[0] as unknown as LinhaDaTabelaGlucose;
-
-  return converterLinhaParaMedicao(linha);
+  return resposta.medicao;
 }
 
 /**
@@ -132,20 +78,11 @@ export async function criarMedicao(
 export async function listarMedicoes(
   userId: number
 ): Promise<Medicao[]> {
-  const resultado = await turso.execute({
-    sql: `
-      SELECT *
-      FROM ${NOME_DA_TABELA}
-      WHERE user_id = ?
-      ORDER BY measured_at DESC
-    `,
-    args: [userId],
+  const resposta = await requisicao<RespostaDeMedicoes>('/medicoes', {
+    userId,
   });
 
-  const linhas =
-    resultado.rows as unknown as LinhaDaTabelaGlucose[];
-
-  return linhas.map(converterLinhaParaMedicao);
+  return resposta.medicoes;
 }
 
 /**
@@ -153,9 +90,8 @@ export async function listarMedicoes(
  *
  * Busca uma única medição através do seu ID.
  *
- * O userId também é utilizado para garantir
- * que o usuário só consiga acessar uma medição
- * pertencente à sua própria conta.
+ * O servidor garante que o usuário só consiga acessar
+ * uma medição pertencente à sua própria conta.
  *
  * USADA EM:
  * Futura página de detalhes da medição.
@@ -164,24 +100,11 @@ export async function buscarMedicaoPorId(
   id: number,
   userId: number
 ): Promise<Medicao> {
-  const resultado = await turso.execute({
-    sql: `
-      SELECT *
-      FROM ${NOME_DA_TABELA}
-      WHERE id = ?
-        AND user_id = ?
-    `,
-    args: [id, userId],
+  const resposta = await requisicao<RespostaDeMedicao>(`/medicoes/${id}`, {
+    userId,
   });
 
-  if (resultado.rows.length === 0) {
-    throw new Error('Medição não encontrada.');
-  }
-
-  const linha =
-    resultado.rows[0] as unknown as LinhaDaTabelaGlucose;
-
-  return converterLinhaParaMedicao(linha);
+  return resposta.medicao;
 }
 
 /**
@@ -190,7 +113,7 @@ export async function buscarMedicaoPorId(
  * Atualiza os dados de uma medição existente.
  *
  * A classificação é recalculada automaticamente
- * caso o valor da glicemia seja alterado.
+ * pelo servidor caso o valor da glicemia seja alterado.
  *
  * USADA EM:
  * Futura edição de uma medição.
@@ -200,46 +123,13 @@ export async function atualizarMedicao(
   userId: number,
   dados: Omit<DadosDaMedicao, 'user_id'>
 ): Promise<Medicao> {
-  const classification = classificarGlicemia(
-    dados.glucose_level
-  );
-
-  const resultado = await turso.execute({
-    sql: `
-      UPDATE ${NOME_DA_TABELA}
-      SET
-        glucose_level = ?,
-        classification = ?,
-        measurement_context = ?,
-        measured_at = ?,
-        mood_id = ?,
-        notes = ?
-      WHERE id = ?
-        AND user_id = ?
-      RETURNING *
-    `,
-    args: [
-      dados.glucose_level,
-      classification,
-      dados.measurement_context,
-      dados.measured_at,
-      dados.mood_id ?? null,
-      dados.notes ?? null,
-      id,
-      userId,
-    ],
+  const resposta = await requisicao<RespostaDeMedicao>(`/medicoes/${id}`, {
+    metodo: 'PUT',
+    corpo: dados,
+    userId,
   });
 
-  if (resultado.rows.length === 0) {
-    throw new Error(
-      'Não foi possível atualizar a medição: registro não encontrado.'
-    );
-  }
-
-  const linha =
-    resultado.rows[0] as unknown as LinhaDaTabelaGlucose;
-
-  return converterLinhaParaMedicao(linha);
+  return resposta.medicao;
 }
 
 /**
@@ -254,13 +144,9 @@ export async function excluirMedicao(
   id: number,
   userId: number
 ): Promise<void> {
-  await turso.execute({
-    sql: `
-      DELETE FROM ${NOME_DA_TABELA}
-      WHERE id = ?
-        AND user_id = ?
-    `,
-    args: [id, userId],
+  await requisicao(`/medicoes/${id}`, {
+    metodo: 'DELETE',
+    userId,
   });
 }
 
@@ -268,6 +154,8 @@ export async function excluirMedicao(
  * 6) EXCLUIR VÁRIAS MEDIÇÕES
  *
  * Remove várias medições selecionadas pelo usuário.
+ * A API aceita até 100 ids por chamada, então listas
+ * maiores são enviadas em lotes.
  *
  * USADA EM:
  * Histórico, quando o usuário seleciona vários cards
@@ -277,20 +165,13 @@ export async function excluirMedicoes(
   ids: number[],
   userId: number
 ): Promise<void> {
-  if (ids.length === 0) {
-    return;
+  for (let inicio = 0; inicio < ids.length; inicio += TAMANHO_DO_LOTE) {
+    await requisicao('/medicoes/excluir-lote', {
+      metodo: 'POST',
+      corpo: { ids: ids.slice(inicio, inicio + TAMANHO_DO_LOTE) },
+      userId,
+    });
   }
-
-  const placeholders = ids.map(() => '?').join(', ');
-
-  await turso.execute({
-    sql: `
-      DELETE FROM ${NOME_DA_TABELA}
-      WHERE user_id = ?
-        AND id IN (${placeholders})
-    `,
-    args: [userId, ...ids],
-  });
 }
 
 /**
@@ -308,46 +189,16 @@ export async function excluirMedicoes(
 export async function buscarMetricasDoDia(
   userId: number
 ) {
-  const resultado = await turso.execute({
-    sql: `
-      SELECT
-        ROUND(AVG(glucose_level), 0) AS average,
-        MAX(glucose_level) AS highest,
-        MIN(glucose_level) AS lowest
-      FROM ${NOME_DA_TABELA}
-      WHERE user_id = ?
-        AND date(measured_at) = date('now')
-    `,
-    args: [userId],
-  });
+  const resposta = await requisicao<{
+    metricas: {
+      average: number | null;
+      highest: number | null;
+      lowest: number | null;
+      latest: number | null;
+    };
+  }>('/medicoes/metricas-do-dia', { userId });
 
-  const linha = resultado.rows[0] as unknown as {
-    average: number | null;
-    highest: number | null;
-    lowest: number | null;
-  };
-
-  const ultimaMedicao = await turso.execute({
-    sql: `
-      SELECT glucose_level
-      FROM ${NOME_DA_TABELA}
-      WHERE user_id = ?
-        AND date(measured_at) = date('now')
-      ORDER BY measured_at DESC
-      LIMIT 1
-    `,
-    args: [userId],
-  });
-
-  return {
-    average: linha.average,
-    highest: linha.highest,
-    lowest: linha.lowest,
-    latest:
-      ultimaMedicao.rows.length > 0
-        ? Number(ultimaMedicao.rows[0].glucose_level)
-        : null,
-  };
+  return resposta.metricas;
 }
 
 /**
@@ -367,19 +218,10 @@ export async function buscarDadosGrafico(
   userId: number,
   periodo: 7 | 90 | 180
 ): Promise<Medicao[]> {
-  const resultado = await turso.execute({
-    sql: `
-      SELECT *
-      FROM ${NOME_DA_TABELA}
-      WHERE user_id = ?
-        AND measured_at >= datetime('now', '-' || ? || ' days')
-      ORDER BY measured_at ASC
-    `,
-    args: [userId, periodo],
+  const resposta = await requisicao<RespostaDeMedicoes>('/medicoes/grafico', {
+    query: { periodo },
+    userId,
   });
 
-  const linhas =
-    resultado.rows as unknown as LinhaDaTabelaGlucose[];
-
-  return linhas.map(converterLinhaParaMedicao);
+  return resposta.medicoes;
 }

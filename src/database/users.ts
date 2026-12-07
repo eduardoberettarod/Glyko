@@ -1,24 +1,4 @@
-import { turso } from '@/database/turso';
-import * as Crypto from 'expo-crypto';
-
-const NOME_DA_TABELA = 'users';
-
-/**
- *
- * Os nomes seguem exatamente os nomes das colunas
- * existentes no banco de dados.
- */
-interface LinhaDaTabelaUsers {
-  id: number;
-  first_name: string;
-  last_name: string;
-  email: string;
-  password: string;
-  birth_date: string;
-  diabetes_type: string;
-  notifications_enabled: number;
-  created_at: string;
-}
+import { ApiError, requisicao } from '@/services/api';
 
 /**
  * Dados necessários para criar ou atualizar um usuário.
@@ -49,61 +29,16 @@ export interface Usuario {
   created_at: string;
 }
 
-
-/**
- * Converte uma senha em um hash SHA-256.
- *
- * A senha original nunca é salva no banco.
- */
-async function gerarHashSenha(senha: string): Promise<string> {
-  return await Crypto.digestStringAsync(
-    Crypto.CryptoDigestAlgorithm.SHA256,
-    senha
-  );
+interface RespostaDeUsuario {
+  usuario: Usuario;
 }
-
-
-/**
- * Converte o valor booleano usado pelo aplicativo
- * para o valor INTEGER utilizado pelo SQLite.
- *
- * Banco:
- * 1 = ativado
- * 0 = desativado
- */
-function notificacoesParaBanco(
-  notifications_enabled: boolean = true
-): number {
-  return notifications_enabled ? 1 : 0;
-}
-
-
-/**
- * Converte uma linha do banco para o formato
- * utilizado pelo aplicativo.
- */
-function converterLinhaParaUsuario(
-  linha: LinhaDaTabelaUsers
-): Usuario {
-  return {
-    id: linha.id,
-    first_name: linha.first_name,
-    last_name: linha.last_name,
-    email: linha.email,
-    birth_date: linha.birth_date,
-    diabetes_type: linha.diabetes_type,
-    notifications_enabled: linha.notifications_enabled === 1,
-    created_at: linha.created_at,
-  };
-}
-
 
 /**
  * 1) CRIAR USUÁRIO
  *
- * Cria um novo usuário no banco.
+ * Cria um novo usuário através da API.
  *
- * Antes de salvar, a senha é transformada em hash.
+ * A senha é enviada ao servidor, que gera o hash antes de salvar.
  *
  * USADA EM:
  * Tela de cadastro.
@@ -112,45 +47,19 @@ export async function criarUsuario(
   dados: DadosDoUsuario
 ): Promise<Usuario> {
 
-  const senhaHash = await gerarHashSenha(dados.password);
-
-  const resultado = await turso.execute({
-    sql: `
-      INSERT INTO ${NOME_DA_TABELA}
-      (
-        first_name,
-        last_name,
-        email,
-        password,
-        birth_date,
-        diabetes_type,
-        notifications_enabled
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-      RETURNING *
-    `,
-    args: [
-      dados.first_name,
-      dados.last_name,
-      dados.email,
-      senhaHash,
-      dados.birth_date,
-      dados.diabetes_type,
-      notificacoesParaBanco(dados.notifications_enabled),
-    ],
+  const resposta = await requisicao<RespostaDeUsuario>('/usuarios', {
+    metodo: 'POST',
+    corpo: dados,
   });
 
-  const linha =
-    resultado.rows[0] as unknown as LinhaDaTabelaUsers;
-
-  return converterLinhaParaUsuario(linha);
+  return resposta.usuario;
 }
 
 
 /**
  * 2) BUSCAR USUÁRIO POR ID
  *
- * Busca um único usuário utilizando seu ID.
+ * Busca os dados do usuário logado.
  *
  * USADA EM:
  * Perfil e outras telas que precisam dos dados
@@ -160,105 +69,51 @@ export async function buscarUsuarioPorId(
   id: number
 ): Promise<Usuario> {
 
-  const resultado = await turso.execute({
-    sql: `
-      SELECT *
-      FROM ${NOME_DA_TABELA}
-      WHERE id = ?
-    `,
-    args: [id],
+  const resposta = await requisicao<RespostaDeUsuario>('/usuarios/me', {
+    userId: id,
   });
 
-  if (resultado.rows.length === 0) {
-    throw new Error('Usuário não encontrado.');
-  }
-
-  const linha =
-    resultado.rows[0] as unknown as LinhaDaTabelaUsers;
-
-  return converterLinhaParaUsuario(linha);
+  return resposta.usuario;
 }
 
 
 /**
- * 3) BUSCAR USUÁRIO POR EMAIL
+ * 3) AUTENTICAR USUÁRIO
  *
- * Busca um usuário utilizando seu email.
- *
- * USADA EM:
- * Login.
- *
- * Retorna null caso o email não esteja cadastrado.
- */
-export async function buscarUsuarioPorEmail(
-  email: string
-): Promise<Usuario | null> {
-
-  const resultado = await turso.execute({
-    sql: `
-      SELECT *
-      FROM ${NOME_DA_TABELA}
-      WHERE email = ?
-    `,
-    args: [email],
-  });
-
-  if (resultado.rows.length === 0) {
-    return null;
-  }
-
-  const linha =
-    resultado.rows[0] as unknown as LinhaDaTabelaUsers;
-
-  return converterLinhaParaUsuario(linha);
-}
-
-
-/**
- * 4) AUTENTICAR USUÁRIO
- *
- * Busca o usuário pelo email e verifica se a senha
- * informada corresponde ao hash armazenado no banco.
+ * Envia email e senha para a API, que confere se
+ * correspondem a um usuário cadastrado.
  *
  * USADA EM:
  * Tela de login.
  *
  * Retorna o usuário caso os dados estejam corretos.
  * Retorna null caso email ou senha estejam incorretos.
+ * Falhas de rede ou do servidor lançam ApiError.
  */
 export async function autenticarUsuario(
   email: string,
   senha: string
 ): Promise<Usuario | null> {
 
-  const resultado = await turso.execute({
-    sql: `
-      SELECT *
-      FROM ${NOME_DA_TABELA}
-      WHERE email = ?
-    `,
-    args: [email],
-  });
+  try {
+    const resposta = await requisicao<RespostaDeUsuario>('/login', {
+      metodo: 'POST',
+      corpo: { email, password: senha },
+    });
 
-  if (resultado.rows.length === 0) {
-    return null;
+    return resposta.usuario;
+  } catch (erro) {
+    if (erro instanceof ApiError && erro.codigo === 'credenciais_invalidas') {
+      return null;
+    }
+
+    throw erro;
   }
-
-  const linha =
-    resultado.rows[0] as unknown as LinhaDaTabelaUsers;
-
-  const senhaHash = await gerarHashSenha(senha);
-
-  if (senhaHash !== linha.password) {
-    return null;
-  }
-
-  return converterLinhaParaUsuario(linha);
 }
 
 
 /**
- * 5) ATUALIZAR USUÁRIO
+ * 4) ATUALIZAR USUÁRIO
  *
  * Atualiza os dados do usuário.
  *
@@ -272,96 +127,39 @@ export async function atualizarUsuario(
   dados: Omit<DadosDoUsuario, 'password'>
 ): Promise<Usuario> {
 
-  const resultado = await turso.execute({
-    sql: `
-      UPDATE ${NOME_DA_TABELA}
-      SET
-        first_name = ?,
-        last_name = ?,
-        email = ?,
-        birth_date = ?,
-        diabetes_type = ?,
-        notifications_enabled = ?
-      WHERE id = ?
-      RETURNING *
-    `,
-    args: [
-      dados.first_name,
-      dados.last_name,
-      dados.email,
-      dados.birth_date,
-      dados.diabetes_type,
-      notificacoesParaBanco(dados.notifications_enabled),
-      id,
-    ],
+  const resposta = await requisicao<RespostaDeUsuario>('/usuarios/me', {
+    metodo: 'PUT',
+    corpo: dados,
+    userId: id,
   });
 
-  if (resultado.rows.length === 0) {
-    throw new Error(
-      'Não foi possível atualizar o usuário: usuário não encontrado.'
-    );
-  }
-
-  const linha =
-    resultado.rows[0] as unknown as LinhaDaTabelaUsers;
-
-  return converterLinhaParaUsuario(linha);
+  return resposta.usuario;
 }
 
 
 /**
- * 6) ALTERAR SENHA
+ * 5) ALTERAR SENHA
  *
- * Gera um novo hash para a senha e salva no banco.
- *
- * USADA EM:
- * Tela de alteração de senha.
+ * Ainda não disponível: com a identificação provisória do Prompt 1,
+ * qualquer pessoa conseguiria trocar a senha de outra conta.
+ * Será liberada no Prompt 2, junto com o token de sessão.
  */
 export async function alterarSenha(
-  id: number,
-  novaSenha: string
+  _id: number,
+  _novaSenha: string
 ): Promise<void> {
-
-  const senhaHash = await gerarHashSenha(novaSenha);
-
-  const resultado = await turso.execute({
-    sql: `
-      UPDATE ${NOME_DA_TABELA}
-      SET password = ?
-      WHERE id = ?
-    `,
-    args: [senhaHash, id],
-  });
-
-  if (resultado.rowsAffected === 0) {
-    throw new Error(
-      'Não foi possível alterar a senha: usuário não encontrado.'
-    );
-  }
+  throw new Error('Alterar senha ainda não está disponível.');
 }
 
 
 /**
- * 7) EXCLUIR USUÁRIO
+ * 6) EXCLUIR USUÁRIO
  *
- * Remove definitivamente o usuário do banco.
- *
- * O ON DELETE CASCADE das tabelas relacionadas
- * será responsável por remover os dados associados.
- *
- * USADA EM:
- * Exclusão da conta.
+ * Ainda não disponível, pelo mesmo motivo de alterarSenha().
+ * Será liberada no Prompt 2, junto com o token de sessão.
  */
 export async function excluirUsuario(
-  id: number
+  _id: number
 ): Promise<void> {
-
-  await turso.execute({
-    sql: `
-      DELETE FROM ${NOME_DA_TABELA}
-      WHERE id = ?
-    `,
-    args: [id],
-  });
+  throw new Error('Excluir conta ainda não está disponível.');
 }
-

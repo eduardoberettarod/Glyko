@@ -1,31 +1,22 @@
 /**
- * LOCALIZAÇÃO: src/services/moods.ts
+ * LOCALIZAÇÃO: src/database/moods.ts
  *
  * PROPÓSITO:
- * Funções relacionadas à tabela "moods".
+ * Funções relacionadas aos humores ("moods"), buscados pela API.
  *
  * Os humores são pré-definidos pelo aplicativo.
  */
 
-import { turso } from '@/database/turso';
-
-const NOME_DA_TABELA = 'moods';
+import { requisicao } from '@/services/api';
 
 export interface Humor {
   id: number;
   name: string;
 }
 
-// Busca no banco todos os humores cadastrados na tabela "moods", ordenados por id, e retorna a lista tipada.
+// Busca na API todos os humores cadastrados, ordenados por id, e retorna a lista tipada.
 export async function listarHumores(): Promise<Humor[]> {
-  const resultado = await turso.execute({
-    sql: `
-      SELECT id, name
-      FROM ${NOME_DA_TABELA}
-      ORDER BY id ASC
-    `,
-    args: [],
-  });
+  const resposta = await requisicao<{ humores: Humor[] }>('/humores');
 
-  return resultado.rows as unknown as Humor[];
+  return resposta.humores;
 }

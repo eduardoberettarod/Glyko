@@ -17,6 +17,7 @@ import { DiabetesTypeSelector, DiabetesType } from '@/components/DiabetesTypeSel
 import { useRegisterFlow } from '@/contexts/RegisterFlowContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { criarUsuario, atualizarUsuario } from '@/database/users';
+import { mensagemDeErro } from '@/services/api';
 
 // Total de telas do fluxo de cadastro (ajuste conforme o número real de passos)
 const REGISTER_TOTAL_STEPS = 3;
@@ -119,7 +120,7 @@ export default function Diabetes() {
                     isEditing
                       ? 'Não foi possível salvar as alterações'
                       : 'Não foi possível finalizar o cadastro',
-                    'Verifique seus dados e tente novamente.'
+                    mensagemDeErro(error, 'Verifique seus dados e tente novamente.')
                   );
                 } finally {
                   setIsSubmitting(false);

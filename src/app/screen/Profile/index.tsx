@@ -18,6 +18,7 @@ import {
   solicitarPermissaoDeNotificacoes,
 } from '@/services/notifications';
 import { exportarDadosDoUsuario } from '@/services/exportarDados';
+import { mensagemDeErro } from '@/services/api';
 
 type DataItem = {
   icon: 'edit' | 'bell' | 'ruler' | 'export' | 'star' | 'info';
@@ -79,7 +80,7 @@ export default function Profile() {
         await cancelarLembretesDeMedicao();
       }
     } catch (error) {
-      Alert.alert('Não foi possível atualizar', 'Tente novamente em instantes.');
+      Alert.alert('Não foi possível atualizar', mensagemDeErro(error));
     } finally {
       setIsUpdatingNotifications(false);
     }
@@ -98,7 +99,7 @@ export default function Profile() {
     } catch (error) {
       Alert.alert(
         'Não foi possível exportar',
-        'Tente novamente em instantes.'
+        mensagemDeErro(error)
       );
     } finally {
       setIsExporting(false);

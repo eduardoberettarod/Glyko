@@ -21,6 +21,7 @@ import { styles as dropdownStyles } from '@/components/Dropdown/style';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { buscarDadosGrafico, excluirMedicoes, Medicao } from '@/database/glucose_measurements';
+import { mensagemDeErro } from '@/services/api';
 
 type Period = '7d' | '3m' | '6m';
 type Level = 'low' | 'normal' | 'high';
@@ -229,7 +230,7 @@ export default function History() {
       setSelectedIds([]);
       carregarMedicoes();
     } catch (error) {
-      Alert.alert('Não foi possível excluir', 'Tente novamente em instantes.');
+      Alert.alert('Não foi possível excluir', mensagemDeErro(error));
     }
   };
 

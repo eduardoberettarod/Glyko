@@ -11,6 +11,7 @@ import Input from '@/components/Input';
 import BackButton from '@/components/BackButton';
 import { useAuth } from '@/contexts/AuthContext';
 import { autenticarUsuario } from '@/database/users';
+import { mensagemDeErro } from '@/services/api';
 
 // Tela de login com campos de e-mail e senha.
 export default function Login() {
@@ -42,7 +43,7 @@ export default function Login() {
       login(usuario);
       router.push('/screen/Dashboard');
     } catch (error) {
-      Alert.alert('Não foi possível entrar', 'Tente novamente em instantes.');
+      Alert.alert('Não foi possível entrar', mensagemDeErro(error));
     } finally {
       setIsSubmitting(false);
     }

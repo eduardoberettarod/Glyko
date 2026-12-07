@@ -6,6 +6,7 @@ import {
   cancelarLembretesDeMedicao,
   sincronizarLembretesDeMedicao,
 } from '@/services/notifications';
+import { ApiError } from '@/services/api';
 
 const CHAVE_USUARIO_LOGADO = '@glyko:userId';
 
@@ -42,8 +43,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(usuario);
         }
       } catch (error) {
-        // Id inválido, usuário excluído, etc. Remove a sessão salva.
-        await AsyncStorage.removeItem(CHAVE_USUARIO_LOGADO);
+        // Só remove a sessão salva quando o servidor diz que ela é inválida
+        // (id inválido, usuário excluído). Falha de rede ou do servidor
+        // mantém o id salvo, para não deslogar o usuário por estar offline.
+        if (!(error instanceof ApiError) || error.status === 401 || error.status === 404) {
+          await AsyncStorage.removeItem(CHAVE_USUARIO_LOGADO);
+        }
       } finally {
         setIsLoadingUser(false);
       }

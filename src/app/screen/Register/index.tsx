@@ -21,6 +21,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { atualizarMedicao, buscarMedicaoPorId, criarMedicao } from '@/database/glucose_measurements';
 import { listarHumores } from '@/database/moods';
 import { sincronizarLembretesDeMedicao } from '@/services/notifications';
+import { mensagemDeErro } from '@/services/api';
 
 export default function Register() {
 
@@ -83,7 +84,7 @@ export default function Register() {
           setMood(humorDaMedicao.name.toLowerCase() as MoodId);
         }
       } catch (error) {
-        Alert.alert('Não foi possível carregar', 'Tente novamente em instantes.');
+        Alert.alert('Não foi possível carregar', mensagemDeErro(error));
         router.back();
       } finally {
         if (telaAtiva) {
@@ -191,7 +192,7 @@ export default function Register() {
 
       router.back();
     } catch (error) {
-      Alert.alert('Não foi possível salvar', 'Tente novamente em instantes.');
+      Alert.alert('Não foi possível salvar', mensagemDeErro(error));
     } finally {
       setIsSubmitting(false);
     }

@@ -7,6 +7,7 @@ import { Usuario } from '@/database/users';
 import { listarMedicoes, Medicao } from '@/database/glucose_measurements';
 import { listarHumores, Humor } from '@/database/moods';
 import { colors } from '@/theme/colors';
+import { mensagemDeErro } from '@/services/api';
 
 // Rótulos em português usados apenas dentro deste relatório.
 const LABEL_DO_TIPO_DE_DIABETES: Record<string, string> = {
@@ -403,7 +404,7 @@ async function salvarPdfNoDispositivo(uri: string, nomeDoArquivo: string): Promi
 
       Alert.alert('Sucesso', 'O relatório foi salvo no dispositivo.');
     } catch (error) {
-      Alert.alert('Não foi possível salvar', 'Tente novamente em instantes.');
+      Alert.alert('Não foi possível salvar', mensagemDeErro(error));
     }
   } else {
     await compartilharPdf(uri);

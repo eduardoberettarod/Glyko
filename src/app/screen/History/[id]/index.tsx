@@ -16,6 +16,7 @@ import { MOODS } from '@/components/MoodSelector';
 import { useAuth } from '@/contexts/AuthContext';
 import { buscarMedicaoPorId, excluirMedicao, Medicao } from '@/database/glucose_measurements';
 import { listarHumores, Humor } from '@/database/moods';
+import { mensagemDeErro } from '@/services/api';
 
 type Level = 'low' | 'normal' | 'high';
 
@@ -89,7 +90,7 @@ export default function DetalheDaMedicao() {
       setMedicao(medicaoEncontrada);
       setHumor(humores.find((h) => h.id === medicaoEncontrada.mood_id) ?? null);
     } catch (error) {
-      Alert.alert('Não foi possível carregar', 'Tente novamente em instantes.');
+      Alert.alert('Não foi possível carregar', mensagemDeErro(error));
       router.back();
     } finally {
       setIsLoading(false);
@@ -124,7 +125,7 @@ export default function DetalheDaMedicao() {
       await excluirMedicao(medicao.id, user.id);
       router.back();
     } catch (error) {
-      Alert.alert('Não foi possível excluir', 'Tente novamente em instantes.');
+      Alert.alert('Não foi possível excluir', mensagemDeErro(error));
     }
   }
 
